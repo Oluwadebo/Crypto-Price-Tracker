@@ -22,9 +22,10 @@ const CryptoPriceTracker = () => {
     setLoading(true);
     try {
       const resCoins = await fetch(
-        `https://api.coingecko.com/api/v3/coins/markets?vs_currency=${currency}&order=market_cap_desc&per_page=10&page=1&sparkline=false&price_change_percentage=24h`
+        `https://api.coingecko.com/api/v3/coins/markets?vs_currency=${currency}&order=market_cap_desc&per_page=15&page=1&sparkline=false&price_change_percentage=24h`
       );
       const dataCoins = await resCoins.json();
+console.log(dataCoins);
 
       const resGlobal = await fetch('https://api.coingecko.com/api/v3/global');
       const dataGlobal = await resGlobal.json();
@@ -52,7 +53,8 @@ const CryptoPriceTracker = () => {
       setGlobal(dataGlobal.data);
       setLoading(false);
     } catch (err) {
-      console.error('Error fetching data:', err);
+      setLoading(false);
+      // console.error('Error fetching data:', err);
     }
   };
 
@@ -63,7 +65,7 @@ const CryptoPriceTracker = () => {
       }
     };
     fetchIfVisible();
-    const interval = setInterval(fetchIfVisible, 10000);
+    const interval = setInterval(fetchIfVisible, 60000);
     document.addEventListener('visibilitychange', fetchIfVisible);
     return () => {
       clearInterval(interval);
@@ -111,7 +113,7 @@ const CryptoPriceTracker = () => {
           Track live cryptocurrency prices, market cap, and changes in multiple
           currencies at once in real-time.
         </p>
-        <small style={{ color: '#94a3b8' }}>⏱ Auto-refresh every 20s</small>
+        <small style={{ color: '#94a3b8' }}>⏱ Auto-refresh every 60s</small>
       </header>
 
       <div className="container py-4">
@@ -148,6 +150,7 @@ const CryptoPriceTracker = () => {
                         : [...prev, cur]
                     )
                   }
+                  aria-label={`Toggle ${cur.toUpperCase()}`}
                 >
                   {cur.toUpperCase()}
                 </button>
@@ -179,7 +182,9 @@ const CryptoPriceTracker = () => {
         </div>
 
         {loading ? (
-          <div className="text-center text-light mb-4">Loading summary...</div>
+          <div className="d-flex justify-content-center align-items-center py-5">
+            <div className="spinner-border text-light" role="status"></div>
+          </div>
         ) : (
           <>
             <div className="row g-4 mb-4 text-center">
@@ -284,7 +289,9 @@ const CryptoPriceTracker = () => {
         </div>
 
         {loading ? (
-          <div className="text-center text-light">Loading...</div>
+          <div className="d-flex justify-content-center align-items-center py-5">
+            <div className="spinner-border text-light" role="status"></div>
+          </div>
         ) : (
           <div className="table-responsive shadow-lg rounded-3">
             <table className="table table-dark table-hover align-middle mb-0">
@@ -338,7 +345,7 @@ const CryptoPriceTracker = () => {
                               : '#ff6b6b',
                         }}
                       >
-                        {coin.price_change_percentage_24h.toFixed(2)}%
+                        {coin.price_change_percentage_24h.toFixed(1)}%
                       </td>
                       <td className="text-light">
                         {currencySymbols[currency]}
@@ -378,13 +385,13 @@ const CryptoPriceTracker = () => {
         .flash-green { animation: flashGreen 1s ease-in-out; }
         .flash-red { animation: flashRed 1s ease-in-out; }
         @keyframes flashGreen {
-          0% { background-color: rgba(0, 255, 0, 0.2); }
-          100% { background-color: transparent; }
-        }
-        @keyframes flashRed {
-          0% { background-color: rgba(255, 0, 0, 0.2); }
-          100% { background-color: transparent; }
-        }
+  0% { background-color: rgba(0, 255, 0, 0.2); color: #4caf50; }
+  100% { background-color: transparent; color: inherit; }
+}
+@keyframes flashRed {
+  0% { background-color: rgba(255, 0, 0, 0.2); color: #ff6b6b; }
+  100% { background-color: transparent; color: inherit; }
+}
       `}</style>
     </div>
   );
