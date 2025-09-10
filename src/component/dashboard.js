@@ -5,12 +5,24 @@ const CryptoPriceTracker = () => {
   const [global, setGlobal] = useState(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const prevPrices = useRef({});
+  const [currency, setCurrency] = useState('usd');
+  const [extraCurrencies, setExtraCurrencies] = useState(['ngn']);
+  const [extraPrices, setExtraPrices] = useState({});
+  const prevData = useRef({});
+
+  const currencySymbols = {
+    usd: '$',
+    eur: '€',
+    ngn: '₦',
+    gbp: '£',
+    jpy: '¥',
+  };
 
   const fetchData = async () => {
+    setLoading(true);
     try {
       const resCoins = await fetch(
-        'https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=50&page=1&sparkline=false'
+        `https://api.coingecko.com/api/v3/coins/markets?vs_currency=${currency}&order=market_cap_desc&per_page=10&page=1&sparkline=false&price_change_percentage=24h`
       );
       const dataCoins = await resCoins.json();
 
@@ -18,12 +30,25 @@ const CryptoPriceTracker = () => {
       const dataGlobal = await resGlobal.json();
 
       setCoins((prev) => {
-        // Track old prices
         prev.forEach((coin) => {
-          prevPrices.current[coin.id] = coin.price_change_percentage_24h;
+          prevData.current[coin.id] = {
+            price: coin.current_price,
+            change: coin.price_change_percentage_24h,
+          };
         });
         return dataCoins;
       });
+      if (extraCurrencies.length > 0) {
+        const ids = dataCoins.map((c) => c.id).join(',');
+        const vs = extraCurrencies.join(',');
+        const resExtra = await fetch(
+          `https://api.coingecko.com/api/v3/simple/price?ids=${ids}&vs_currencies=${vs}`
+        );
+        const dataExtra = await resExtra.json();
+
+        setExtraPrices(dataExtra);
+      }
+
       setGlobal(dataGlobal.data);
       setLoading(false);
     } catch (err) {
@@ -31,12 +56,20 @@ const CryptoPriceTracker = () => {
     }
   };
 
-  // Initial + auto-refresh every 60s
   useEffect(() => {
-    fetchData();
-    const interval = setInterval(fetchData, 10000);
-    return () => clearInterval(interval);
-  }, []);
+    const fetchIfVisible = () => {
+      if (!document.hidden) {
+        fetchData();
+      }
+    };
+    fetchIfVisible();
+    const interval = setInterval(fetchIfVisible, 10000);
+    document.addEventListener('visibilitychange', fetchIfVisible);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', fetchIfVisible);
+    };
+  }, [currency, extraCurrencies]);
 
   const filteredCoins = coins.filter(
     (coin) =>
@@ -48,19 +81,22 @@ const CryptoPriceTracker = () => {
     ['bitcoin', 'ethereum', 'solana'].includes(c.id)
   );
 
-  // Add flash effect
-  const getFlashClass = (coin) => {
-    const oldValue = prevPrices.current[coin.id];
-    const newValue = coin.price_change_percentage_24h;
-    if (oldValue === undefined) return '';
-    if (newValue > oldValue) return 'flash-green';
-    if (newValue < oldValue) return 'flash-red';
+  const getFlashClass = (coin, type) => {
+    const old = prevData.current[coin.id];
+    if (!old) return '';
+    if (type === 'price') {
+      if (coin.current_price > old.price) return 'flash-green';
+      if (coin.current_price < old.price) return 'flash-red';
+    }
+    if (type === 'change') {
+      if (coin.price_change_percentage_24h > old.change) return 'flash-green';
+      if (coin.price_change_percentage_24h < old.change) return 'flash-red';
+    }
     return '';
   };
 
   return (
     <div style={{ backgroundColor: '#0b0d10', minHeight: '100vh' }}>
-      {/* Hero */}
       <header
         className="text-center py-5"
         style={{
@@ -72,67 +108,125 @@ const CryptoPriceTracker = () => {
           🌐 Crypto Price Tracker
         </h1>
         <p className="lead text-light">
-          Track live cryptocurrency prices, market cap, and changes in
-          real-time.
-          Lorem ipsum dolor, sit amet consectetur adipisicing elit. Tempore iure rem libero labore deleniti sequi quibusdam laborum officiis delectus tenetur a porro modi, maiores hic nihil cumque. Repellendus, alias neque!
+          Track live cryptocurrency prices, market cap, and changes in multiple
+          currencies at once in real-time.
         </p>
-        <small className="" style={{ color: '#94a3b8' }}>
-          ⏱ Auto-refresh every 30 seconds
-        </small>
+        <small style={{ color: '#94a3b8' }}>⏱ Auto-refresh every 20s</small>
       </header>
 
       <div className="container py-4">
-        {/* Info Cards */}
+        <div className="row mb-4">
+          <div className="col-md-5">
+            <label className="text-light mb-1">Primary Currency</label>
+            <select
+              className="form-select bg-dark text-light border-0"
+              value={currency}
+              onChange={(e) => setCurrency(e.target.value)}
+            >
+              <option value="usd">USD – US Dollar</option>
+              <option value="eur">EUR – Euro</option>
+              <option value="ngn">NGN – Nigerian Naira</option>
+              <option value="gbp">GBP – British Pound</option>
+              <option value="jpy">JPY – Japanese Yen</option>
+            </select>
+          </div>
+          <div className="col-md-5">
+            <label className="text-light mb-1">Extra Currencies</label>
+            <div className="d-flex gap-2">
+              {['usd', 'eur', 'ngn', 'gbp', 'jpy'].map((cur) => (
+                <button
+                  key={cur}
+                  className={`btn btn-sm ${
+                    extraCurrencies.includes(cur)
+                      ? 'btn-success'
+                      : 'btn-outline-light'
+                  }`}
+                  onClick={() =>
+                    setExtraCurrencies((prev) =>
+                      prev.includes(cur)
+                        ? prev.filter((c) => c !== cur)
+                        : [...prev, cur]
+                    )
+                  }
+                >
+                  {cur.toUpperCase()}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="col-md-2">
+            <button
+              onClick={fetchData}
+              className="btn btn-primary btn-sm d-flex align-items-center gap-2"
+              disabled={loading}
+            >
+              {loading ? (
+                <>
+                  <span
+                    className="spinner-border spinner-border-sm"
+                    role="status"
+                    aria-hidden="true"
+                  ></span>
+                  Refreshing...
+                </>
+              ) : (
+                <>
+                  <i className="bi bi-arrow-repeat"></i>🔄 Refresh
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
         {loading ? (
           <div className="text-center text-light mb-4">Loading summary...</div>
         ) : (
           <>
-            <div className="row g-4 mb-4">
-              {/* Global Market Cap */}
+            <div className="row g-4 mb-4 text-center">
               {global && (
                 <div className="col-md-4">
                   <div
-                    className="card text-center shadow-lg border-0 rounded-3"
+                    className="card shadow-lg border-0 rounded-3"
                     style={{ backgroundColor: '#12151a', color: '#e9eef5' }}
                   >
                     <div className="card-body">
-                      <h6 className="text-muted">Global Market Cap</h6>
+                      <h6 style={{ color: '#94a3b8' }}>Global Market Cap</h6>
                       <h4 style={{ color: '#20d6a7' }}>
-                        ${Number(global.total_market_cap.usd).toLocaleString()}
+                        {currencySymbols[currency]}
+                        {Number(
+                          global.total_market_cap[currency]
+                        ).toLocaleString()}
                       </h4>
                     </div>
                   </div>
                 </div>
               )}
-
-              {/* Global 24h Volume */}
               {global && (
                 <div className="col-md-4">
                   <div
-                    className="card text-center shadow-lg border-0 rounded-3"
+                    className="card shadow-lg border-0 rounded-3"
                     style={{ backgroundColor: '#12151a', color: '#e9eef5' }}
                   >
                     <div className="card-body">
-                      <h6 className="text-muted">24h Volume</h6>
+                      <h6 style={{ color: '#94a3b8' }}>24h Volume</h6>
                       <h4 style={{ color: '#4f8cff' }}>
-                        ${Number(global.total_volume.usd).toLocaleString()}
+                        {currencySymbols[currency]}
+                        {Number(global.total_volume[currency]).toLocaleString()}
                       </h4>
                     </div>
                   </div>
                 </div>
               )}
-
-              {/* BTC Dominance */}
               {global && (
                 <div className="col-md-4">
                   <div
-                    className="card text-center shadow-lg border-0 rounded-3"
+                    className="card shadow-lg border-0 rounded-3"
                     style={{ backgroundColor: '#12151a', color: '#e9eef5' }}
                   >
                     <div className="card-body">
-                      <h6 className="text-muted">BTC Dominance</h6>
+                      <h6 style={{ color: '#94a3b8' }}>BTC Dominance</h6>
                       <h4 style={{ color: '#ffb347' }}>
-                        {global.market_cap_percentage.btc.toFixed(2)}%
+                        {global.market_cap_percentage.btc.toFixed(3)}%
                       </h4>
                     </div>
                   </div>
@@ -140,7 +234,6 @@ const CryptoPriceTracker = () => {
               )}
             </div>
 
-            {/* Quick glance top coins */}
             <div className="row g-4 mb-5">
               {quickCoins.map((coin) => (
                 <div key={coin.id} className="col-md-4">
@@ -161,7 +254,8 @@ const CryptoPriceTracker = () => {
                           {coin.name} ({coin.symbol.toUpperCase()})
                         </h6>
                         <h5 style={{ color: '#20d6a7' }}>
-                          ${coin.current_price.toLocaleString()}
+                          {currencySymbols[currency]}
+                          {coin.current_price.toLocaleString()}
                         </h5>
                       </div>
                     </div>
@@ -172,7 +266,6 @@ const CryptoPriceTracker = () => {
           </>
         )}
 
-        {/* Search */}
         <div className="row mb-4">
           <div className="col-md-6 mx-auto">
             <input
@@ -190,9 +283,8 @@ const CryptoPriceTracker = () => {
           </div>
         </div>
 
-        {/* Table */}
         {loading ? (
-          <div className="text-center text-light">Loading prices...</div>
+          <div className="text-center text-light">Loading...</div>
         ) : (
           <div className="table-responsive shadow-lg rounded-3">
             <table className="table table-dark table-hover align-middle mb-0">
@@ -200,16 +292,19 @@ const CryptoPriceTracker = () => {
                 <tr>
                   <th>#</th>
                   <th>Coin</th>
-                  <th>Price (USD)</th>
+                  <th>Price ({currency.toUpperCase()})</th>
+                  {extraCurrencies.map((cur) => (
+                    <th key={cur}>Price ({cur.toUpperCase()})</th>
+                  ))}
                   <th>24h Change</th>
                   <th>Market Cap</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredCoins.length > 0 ? (
-                  filteredCoins.map((coin, index) => (
+                  filteredCoins.map((coin, i) => (
                     <tr key={coin.id}>
-                      <td>{index + 1}</td>
+                      <td>{i + 1}</td>
                       <td>
                         <img
                           src={coin.image}
@@ -218,38 +313,42 @@ const CryptoPriceTracker = () => {
                           height="24"
                           className="me-2"
                         />
-                        <span style={{ color: '#e9eef5' }}>{coin.name}</span>{' '}
-                        <small className="text-muted">
-                          {coin.symbol.toUpperCase()}
-                        </small>
-                      </td>
-                      <td style={{ color: '#20d6a7' }}>
-                        ${coin.current_price.toLocaleString()}
+                        {coin.name} <small>{coin.symbol.toUpperCase()}</small>
                       </td>
                       <td
-                        className={getFlashClass(coin)}
+                        className={getFlashClass(coin, 'price')}
+                        style={{ color: '#20d6a7' }}
+                      >
+                        {currencySymbols[currency]}
+                        {coin.current_price.toLocaleString()}
+                      </td>
+                      {extraCurrencies.map((cur) => (
+                        <td key={cur} style={{ color: '#9ad' }}>
+                          {currencySymbols[cur] || ''}{' '}
+                          {extraPrices[coin.id] &&
+                            extraPrices[coin.id][cur]?.toLocaleString()}
+                        </td>
+                      ))}
+                      <td
+                        className={getFlashClass(coin, 'change')}
                         style={{
                           color:
                             coin.price_change_percentage_24h >= 0
                               ? '#4caf50'
                               : '#ff6b6b',
-                          fontWeight: '500',
                         }}
                       >
                         {coin.price_change_percentage_24h.toFixed(2)}%
                       </td>
                       <td className="text-light">
-                        ${coin.market_cap.toLocaleString()}
+                        {currencySymbols[currency]}
+                        {coin.market_cap.toLocaleString()}
                       </td>
                     </tr>
                   ))
                 ) : (
                   <tr>
-                    <td
-                      colSpan="5"
-                      className="text-center"
-                      style={{ color: '#94a3b8' }}
-                    >
+                    <td colSpan="6" className="text-center">
                       No matching coins found.
                     </td>
                   </tr>
@@ -260,7 +359,6 @@ const CryptoPriceTracker = () => {
         )}
       </div>
 
-      {/* Footer */}
       <footer
         className="text-center py-3 mt-4"
         style={{ backgroundColor: '#12151a', color: '#94a3b8' }}
@@ -276,14 +374,9 @@ const CryptoPriceTracker = () => {
         </a>
       </footer>
 
-      {/* Flash Animation Styles */}
       <style>{`
-        .flash-green {
-          animation: flashGreen 1s ease-in-out;
-        }
-        .flash-red {
-          animation: flashRed 1s ease-in-out;
-        }
+        .flash-green { animation: flashGreen 1s ease-in-out; }
+        .flash-red { animation: flashRed 1s ease-in-out; }
         @keyframes flashGreen {
           0% { background-color: rgba(0, 255, 0, 0.2); }
           100% { background-color: transparent; }
@@ -296,4 +389,5 @@ const CryptoPriceTracker = () => {
     </div>
   );
 };
+
 export default CryptoPriceTracker;
